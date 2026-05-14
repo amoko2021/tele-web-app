@@ -4,7 +4,7 @@ import { UI_TEXT } from '../../../../config/uiText'
 
 export const PredictionCard = ({ isToday, isDrawingTime }) => {
   const navigate = useNavigate()
-  const { minutesRemaining, secondsRemaining, isResultPhase, id: tournamentId, loading } = useTournament()
+  const { minutesRemaining, secondsRemaining, isResultPhase, id: tournamentId } = useTournament()
   const { hours: dailyHours, minutes: dailyMinutes, seconds: dailySeconds } = useCountdown(18, 30)
 
   const formatNumber = (num) => num.toString().padStart(2, '0')

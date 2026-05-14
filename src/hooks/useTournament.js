@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import lotteryApi from '../services/api/lotteryApi'
 
 const getWsUrl = () => {
@@ -48,6 +48,7 @@ const calculateInitialStatus = () => {
  */
 export const useTournament = () => {
   const [status, setStatus] = useState(calculateInitialStatus)
+  const lastWsUpdateTime = useRef(0)
 
   const fetchStatus = useCallback(async () => {
     try {
@@ -57,44 +58,47 @@ export const useTournament = () => {
       ])
 
       if (tournamentRes && tournamentRes.data) {
-        const { id, minutes_remaining, is_result_phase, full_result, my_predictions, total_predictions } = tournamentRes.data
+        const { id, is_result_phase, full_result, my_predictions, total_predictions } = tournamentRes.data
         
         // Calculate target end time locally based on the current hour
-        // Tournament ends at 45m of every hour
         const now = new Date()
         const target = new Date(now)
         target.setMinutes(45, 0, 0)
         target.setSeconds(0, 0)
         
-        // Determine if we are in the result phase (45m - 60m)
         const currentMinutes = now.getMinutes()
         const localIsResultPhase = currentMinutes >= 45
         
-        // If we are already past 45m, the next target is the 45m of the next hour
         if (currentMinutes >= 45) {
           target.setHours(target.getHours() + 1)
         }
         
         const targetTime = target.getTime()
-        
         const diff = targetTime - now.getTime()
+        
         const initialMinutes = (is_result_phase || localIsResultPhase) ? 0 : Math.floor((diff / 1000 / 60) % 60)
         const initialSeconds = (is_result_phase || localIsResultPhase) ? 0 : Math.floor((diff / 1000) % 60)
         
-        setStatus((prev) => ({
-          ...prev,
-          minutesRemaining: initialMinutes,
-          secondsRemaining: initialSeconds,
-          targetTime: targetTime,
-          isResultPhase: is_result_phase || localIsResultPhase,
-          id: id,
-          fullResult: full_result,
-          myPredictions: my_predictions,
-          totalFree: total_predictions || 0,
-          loading: false,
-        }))
+        setStatus((prev) => {
+          // If we recently got a WebSocket update (within last 5s), 
+          // and this REST call doesn't have the result, don't overwrite.
+          const isRecentWsUpdate = Date.now() - lastWsUpdateTime.current < 5000;
+          const shouldKeepOldResult = prev.id === id && prev.fullResult && !full_result && (isRecentWsUpdate || true);
+          
+          return {
+            ...prev,
+            minutesRemaining: initialMinutes,
+            secondsRemaining: initialSeconds,
+            targetTime: targetTime,
+            isResultPhase: is_result_phase || localIsResultPhase,
+            id: id,
+            fullResult: shouldKeepOldResult ? prev.fullResult : full_result,
+            myPredictions: my_predictions,
+            totalFree: total_predictions || 0,
+            loading: false,
+          };
+        })
       }
-
 
       if (totalRes && totalRes.data) {
         setStatus((prev) => ({
@@ -111,7 +115,6 @@ export const useTournament = () => {
 
   useEffect(() => {
     fetchStatus()
-    // Refresh status every minute to stay in sync with backend
     const statusInterval = setInterval(fetchStatus, 60000)
     return () => clearInterval(statusInterval)
   }, [fetchStatus])
@@ -132,6 +135,7 @@ export const useTournament = () => {
         try {
           const data = JSON.parse(event.data)
           if (data.type === 'tournament_closed') {
+            lastWsUpdateTime.current = Date.now()
             setStatus(prev => ({
               ...prev,
               id: data.tournament_id,
@@ -140,8 +144,8 @@ export const useTournament = () => {
               minutesRemaining: 0,
               secondsRemaining: 0
             }))
-            // Fetch status again to make sure everything is in sync
-            fetchStatus()
+            // Delay REST fetch slightly to let server state settle
+            setTimeout(fetchStatus, 1000)
           }
         } catch (err) {
           console.error('Failed to parse WebSocket message:', err)
@@ -164,7 +168,7 @@ export const useTournament = () => {
     return () => {
       if (reconnectTimeout) clearTimeout(reconnectTimeout)
       if (ws) {
-        ws.onclose = null // Prevent reconnect on component unmount
+        ws.onclose = null
         ws.close()
       }
     }
@@ -186,7 +190,6 @@ export const useTournament = () => {
           secondsRemaining: Math.floor((diff / 1000) % 60),
         }))
       } else if (!isRefreshing) {
-        // Time's up, trigger a refresh to enter result phase
         isRefreshing = true
         fetchStatus().finally(() => {
           isRefreshing = false
@@ -196,6 +199,15 @@ export const useTournament = () => {
 
     return () => clearInterval(timer)
   }, [status.isResultPhase, status.targetTime, fetchStatus])
+
+  // Fast polling during result phase when results are missing
+  const hasFullResult = !!status.fullResult;
+  useEffect(() => {
+    if (status.isResultPhase && !hasFullResult && !status.loading) {
+      const fastInterval = setInterval(fetchStatus, 10000) // Poll every 10s
+      return () => clearInterval(fastInterval)
+    }
+  }, [status.isResultPhase, hasFullResult, status.loading, fetchStatus])
 
   return {
     ...status,

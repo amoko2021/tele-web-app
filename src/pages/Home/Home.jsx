@@ -1,5 +1,5 @@
 import { TadsWidget } from 'react-tads-widget'
-import { useXSMB, useTournament } from '../../hooks'
+import { useXSMB } from '../../hooks'
 import { useLotteryHistory } from '../../hooks/useLotteryHistory'
 import { DateNavigation } from './components/DateNavigation'
 import { SpecialPrize } from './components/SpecialPrize'
@@ -63,6 +63,7 @@ export const Home = () => {
 
       {/* Buttons Container */}
       <div className="px-4 pt-2">
+        <TadsWidget id={import.meta.env.VITE_TADS_WIDGET_ID_1 || '9228'} type="static" debug={false} />
       </div>
 
       {/* Main Content */}
