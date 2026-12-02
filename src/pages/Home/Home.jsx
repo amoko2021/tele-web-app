@@ -24,7 +24,7 @@ export const Home = () => {
 
   // Determine which data to show: history data or current XSMB data
   const displayData = isToday ? xsmbData : currentResult
-  const displayDate = isToday ? xsmbData?.time : formatDate(currentDate)
+  const displayDate = formatDate(currentDate)
 
   if (loading || historyLoading) {
     return (
