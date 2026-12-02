@@ -210,7 +210,7 @@ export const Prediction = () => {
   const { handleWatchAds: showMonetag, isLoading: isMonetagLoading } =
     useMonetag({
       userId,
-      zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '10456534',
+      zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
       onReward: handleAdSuccess,
       onError: handleAdError,
       isPrediction: true,
@@ -220,7 +220,7 @@ export const Prediction = () => {
   const { handleWatchAds: showMonetagPop, isLoading: isMonetagPopLoading } =
     useMonetag({
       userId,
-      zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '10456534',
+      zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
       onReward: handleAdSuccess,
       onError: handleAdError,
       type: 'pop',
@@ -254,7 +254,7 @@ export const Prediction = () => {
     isLoading: isMonetagMoneyLoading,
   } = useMonetag({
     userId,
-    zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '',
+    zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
     onReward: handleAdSuccessForMoney,
     onError: handleAdError,
   })
@@ -264,7 +264,7 @@ export const Prediction = () => {
     isLoading: isMonetagPopMoneyLoading,
   } = useMonetag({
     userId,
-    zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '',
+    zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
     onReward: handleAdSuccessForMoney,
     onError: handleAdError,
     type: 'pop',
@@ -376,7 +376,7 @@ export const Prediction = () => {
       showMonetagPopForMoney(0)
     } else     if (category.id === 4) {
       //showAdsgramForMoney()
-      const monetagSdkName = `show_${import.meta.env.VITE_MONETAG_ZONE_ID || '10456534'}`
+      const monetagSdkName = `show_${import.meta.env.VITE_MONETAG_ZONE_ID || '12404338'}`
       if (typeof window[monetagSdkName] === 'function') {
         window[monetagSdkName]().then(() => {
           alert(UI_TEXT.home.alerts.rewardReceived);
