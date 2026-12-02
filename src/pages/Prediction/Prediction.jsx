@@ -83,11 +83,11 @@ export const Prediction = () => {
       case 1:
         return '+10k Coins'
       case 2:
-        return '+3k Coins/number'
+        return '+3k Coins/số'
       case 3:
         return '+50k Coins'
       case 4:
-        return '+10k Coins/number'
+        return '+10k Coins/số'
       default:
         return ''
     }
@@ -354,9 +354,9 @@ export const Prediction = () => {
       const monetagSdkName = `show_${import.meta.env.VITE_MONETAG_ZONE_ID || '10456534'}`
       if (typeof window[monetagSdkName] === 'function') {
         window[monetagSdkName]().then(() => {
-          alert('User watched the ad');
+          alert(UI_TEXT.home.alerts.rewardReceived);
         }).catch(() => {
-          alert('Ad failed or was skipped');
+          alert(UI_TEXT.home.alerts.adError);
         });
       } else {
         console.warn(`Monetag SDK function ${monetagSdkName} not found`)
@@ -458,7 +458,7 @@ export const Prediction = () => {
                 trophy
               </span>
               <span className="text-xs font-bold uppercase tracking-wider">
-                Tournament #{tournamentId}
+                Giải đấu #{tournamentId}
                 {minutesRemaining > 0 || secondsRemaining > 0 ? (
                   <span className="ml-2 text-amber-600 font-black">
                     {String(minutesRemaining).padStart(2, '0')}:
@@ -494,7 +494,7 @@ export const Prediction = () => {
             <div className="space-y-4">
               <div className="bg-white rounded-xl p-4 shadow-sm border border-amber-100">
                 <p className="text-center text-sm font-bold text-amber-600 uppercase tracking-wider mb-2">
-                  Tournament #{tournamentId} - {UI_TEXT.prediction.waitingResults}
+                  Giải đấu #{tournamentId} - {UI_TEXT.prediction.waitingResults}
                 </p>
                 {fullResult ? (
                   <>

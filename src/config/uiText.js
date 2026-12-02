@@ -1,8 +1,7 @@
 /**
  * Cấu hình toàn bộ văn bản hiển thị trên UI (User Interface).
- * Giúp quản lý tập trung, dễ dàng chỉnh sửa hoặc dịch thuật sau này.
+ * Giúp quản lý tập trung, dễ dàng chỉnh sửa sau này.
  */
-import { telegramAuthService } from '../services/telegram/telegramAuthService'
 
 const VI_TEXT = {
   // Các văn bản dùng chung toàn app
@@ -734,28 +733,6 @@ const EN_TEXT = {
   },
 }
 
-const getLanguage = () => {
-  try {
-    // 1. Try to get from cached validation data
-    const validationData = telegramAuthService.getCachedValidation()
-    const validLang =
-      validationData?.data?.user?.language_code ||
-      validationData?.user?.language_code
-
-    if (validLang) return validLang
-
-    // 2. Try to get from unsafe init data (global)
-    const unsafeLang =
-      window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code
-    if (unsafeLang) return unsafeLang
-
-    return 'en' // Default
-  } catch {
-    return 'en'
-  }
-}
-
-const lang = getLanguage()
-export const UI_TEXT = lang === 'vi' ? VI_TEXT : EN_TEXT
+export const UI_TEXT = VI_TEXT
 
 export default UI_TEXT
