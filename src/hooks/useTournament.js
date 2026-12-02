@@ -37,7 +37,6 @@ const calculateInitialStatus = () => {
     fullResult: null,
     myPredictions: null,
     totalFree: 0,
-    totalTicket: 0,
     loading: true,
     error: null,
   }
@@ -104,7 +103,6 @@ export const useTournament = () => {
         setStatus((prev) => ({
           ...prev,
           totalFree: totalRes.data.total_free || 0,
-          totalTicket: totalRes.data.total_ticket || 0,
         }))
       }
     } catch (err) {

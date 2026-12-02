@@ -148,8 +148,6 @@ export const Account = () => {
           <BalanceStats
             balance={userInfo?.data?.balance || 0}
             coins={userInfo?.data?.coins || 0}
-            points={userInfo?.data?.ticket || 0}
-            onUpdate={refetch}
           />
 
           {/* Primary Actions */}

@@ -6,7 +6,7 @@ import { ResultsTable } from '../Home/components/ResultsTable'
 import { SpecialPrize } from '../Home/components/SpecialPrize'
 import lotteryApi from '../../services/api/lotteryApi'
 import userApi from '../../services/api/userApi'
-import { useUserInfo, useTournament } from '../../hooks'
+import { useTournament } from '../../hooks'
 import { Modal } from '../../components/common/Modal/Modal'
 import { useTelegram } from '../../hooks/useTelegram'
 import { useAdsgram } from '../../hooks/useAdsgram'
@@ -16,64 +16,15 @@ import { useTads } from '../../hooks/useTads'
 import { UI_TEXT } from '../../config/uiText'
 // import { HeaderSection } from './components/HeaderSection'
 
-import { TicketTopUpModal } from '../Account/components/TicketTopUpModal'
-import { TicketConvertModal } from '../Account/components/TicketConvertModal'
-
 export const Prediction = () => {
   const { user } = useTelegram()
   const userId = user?.id
 
-  const { data: userInfo, refetch: refetchUserInfo } = useUserInfo(userId)
-  const { isResultPhase, fullResult, myPredictions, totalFree, totalTicket, id: tournamentId, minutesRemaining, secondsRemaining, refresh: refreshTournament } = useTournament()
+  const { isResultPhase, fullResult, myPredictions, totalFree, id: tournamentId, minutesRemaining, secondsRemaining, refresh: refreshTournament } = useTournament()
 
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [usingTicket, setUsingTicket] = useState(false)
-  const [isTopUpOpen, setIsTopUpOpen] = useState(false)
-  const [isConvertModalOpen, setIsConvertModalOpen] = useState(false)
-  const [isConverting, setIsConverting] = useState(false)
-
-  const CONVERSION_RATE = 100000
-
-  const handleConvert = async (ticketAmount) => {
-    const totalCost = ticketAmount * CONVERSION_RATE
-    const coins = userInfo?.data?.coins || 0
-    
-    if (coins < totalCost) {
-      if (window.Telegram?.WebApp?.showAlert) {
-        window.Telegram.WebApp.showAlert(UI_TEXT.account.topUp.insufficientCoins.replace('{coins}', totalCost.toLocaleString()))
-      }
-      return
-    }
-
-    const confirmMsg = UI_TEXT.account.topUp.convertConfirm
-      .replace('{coins}', totalCost.toLocaleString())
-      .replace('{tickets}', ticketAmount)
-      
-    if (!window.confirm(confirmMsg)) return
-
-    try {
-      setIsConverting(true)
-      setIsConvertModalOpen(false)
-      
-      await userApi.addTicket(userId, ticketAmount)
-      // API updateCoins cộng thêm, nên truyền giá trị âm để trừ
-      await userApi.updateCoins(userId, -totalCost)
-      
-      if (window.Telegram?.WebApp?.showAlert) {
-        window.Telegram.WebApp.showAlert(UI_TEXT.account.topUp.convertSuccess)
-      }
-      refetchUserInfo()
-    } catch (error) {
-      console.error('Conversion failed:', error)
-      if (window.Telegram?.WebApp?.showAlert) {
-        window.Telegram.WebApp.showAlert(UI_TEXT.common.error)
-      }
-    } finally {
-      setIsConverting(false)
-    }
-  }
+  const [error] = useState(null)
 
   // Use a ref to store the pending category for ad callbacks to access latest value
   const pendingCategoryRef = useRef(null)
@@ -115,67 +66,7 @@ export const Prediction = () => {
     }
   }, [adCooldown])
 
-  // Helper function to check if time is up (18:00 - 19:00 VN time)
-  const checkIsTimeUp = () => {
-    // Use isResultPhase from useTournament for Free mode
-    if (!usingTicket) return isResultPhase
-
-    // For Ticket mode, it's still based on XSMB time (18:30)
-    const nowVN = new Date().toLocaleString('en-US', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-    })
-    const vnDate = new Date(nowVN)
-    const currentHour = vnDate.getHours()
-    const currentMinute = vnDate.getMinutes()
-    const totalMinutes = currentHour * 60 + currentMinute
-    // Block from 18:30 to 18:59
-    return totalMinutes >= 1110 && totalMinutes < 1140
-  }
-
-  const isTimeUp = checkIsTimeUp()
-
-  // Helper to check if current time is after 18:30 VN (and before 19:00)
-  const checkIsAfter1830 = () => {
-    const nowVN = new Date().toLocaleString('en-US', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-    })
-    const vnDate = new Date(nowVN)
-    const hours = vnDate.getHours()
-    const minutes = vnDate.getMinutes()
-    // True from 18:30 to 18:59
-    return hours === 18 && minutes >= 30
-  }
-
-  const isAfter1830 = checkIsAfter1830()
-
-  // Helper to check if current time is result time (18:45 - 19:00 VN)
-  const checkIsResultTime = () => {
-    if (!usingTicket) return isResultPhase
-
-    const nowVN = new Date().toLocaleString('en-US', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-    })
-    const vnDate = new Date(nowVN)
-    const hours = vnDate.getHours()
-    const minutes = vnDate.getMinutes()
-    // From 18:45 to 18:59
-    return hours === 18 && minutes >= 45
-  }
-
-  const isResultTime = checkIsResultTime()
-
-  // Helper to check if current time is after 19:00 VN
-  const checkIsAfter19h = () => {
-    const nowVN = new Date().toLocaleString('en-US', {
-      timeZone: 'Asia/Ho_Chi_Minh',
-    })
-    const vnDate = new Date(nowVN)
-    const hours = vnDate.getHours()
-    // True from 19:00 onwards
-    return hours >= 19
-  }
-
-  const isAfter19h = checkIsAfter19h()
+  const isTimeUp = isResultPhase
 
   const getCategoryKey = (id) => {
     const map = {
@@ -188,21 +79,6 @@ export const Prediction = () => {
   }
 
   const getRewardValue = (id) => {
-    if (usingTicket) {
-      switch (id) {
-        case 1:
-          return '+2,000,000 Coins'
-        case 2:
-          return '+78,000 Coins'
-        case 3:
-          return '+20,000,000 Coins'
-        case 4:
-          return '+500,000 Coins'
-        default:
-          return ''
-      }
-    }
-
     switch (id) {
       case 1:
         return '+10k Coins'
@@ -394,32 +270,12 @@ export const Prediction = () => {
   })
 
   // Fetch predictions
-  const fetchPredictions = useCallback(async () => {
-    // If using Free mode, use data from useTournament hook
-    if (!usingTicket && myPredictions) {
+  const fetchPredictions = useCallback(() => {
+    if (myPredictions) {
       setCategories(myPredictions)
       setLoading(false)
-      return
     }
-
-    try {
-      setLoading(true)
-      
-      // Fetch categories for Ticket mode
-      const response = await (isResultTime 
-          ? lotteryApi.getMyPredictionResults(usingTicket)
-          : lotteryApi.getMyPredictions(usingTicket))
-
-      if (response && response.data && response.data.categories) {
-        setCategories(response.data.categories)
-      }
-    } catch (err) {
-      console.error('Failed to fetch predictions', err)
-      setError(UI_TEXT.prediction.loadingError)
-    } finally {
-      setLoading(false)
-    }
-  }, [isResultTime, usingTicket, myPredictions])
+  }, [myPredictions])
 
   useEffect(() => {
     fetchPredictions()
@@ -432,12 +288,6 @@ export const Prediction = () => {
   const handleAdd = (category) => {
     // Check time first
     if (isTimeUp) {
-      return
-    }
-
-    // If using ticket, skip ads and open modal directly
-    if (usingTicket) {
-      openAddModal(category)
       return
     }
 
@@ -476,11 +326,6 @@ export const Prediction = () => {
 
   // Handle ad click for time-up slots (earn money instead of prediction)
   const handleAdClick = (category) => {
-    if (usingTicket) {
-      // No ads for money in ticket tab either
-      return
-    }
-
     if (adCooldown > 0) {
       if (window.Telegram?.WebApp?.showAlert) {
         window.Telegram.WebApp.showAlert(
@@ -538,39 +383,8 @@ export const Prediction = () => {
       setIsSubmitting(true)
       setAddError('')
 
-      // If using ticket, deduct ticket first
-      if (usingTicket) {
-        // Check if user has enough tickets
-        const currentTickets = userInfo?.data?.ticket || 0
-        if (currentTickets <= 0) {
-          setAddError(UI_TEXT.prediction.noTicket)
-          setIsSubmitting(false)
-          setIsTopUpOpen(true)
-          return
-        }
-
-        try {
-          await userApi.deductTicket(userId)
-          refetchUserInfo() // Refresh ticket count
-        } catch (ticketErr) {
-          console.error('Failed to deduct ticket:', ticketErr)
-          // If backend returns 400/403 for no tickets, show specific error
-          if (ticketErr.response?.status === 400 || ticketErr.response?.status === 403) {
-            setAddError(UI_TEXT.prediction.noTicket)
-          } else {
-            setAddError(UI_TEXT.prediction.ticketError)
-          }
-          setIsSubmitting(false)
-          return
-        }
-      }
-
-      await lotteryApi.addPrediction(addModal.categoryKey, inputNumber, usingTicket)
-      
-      // Refresh tournament status if in Free mode to get updated predictions
-      if (!usingTicket) {
-        await refreshTournament()
-      }
+      await lotteryApi.addPrediction(addModal.categoryKey, inputNumber, false)
+      await refreshTournament()
 
       // Success
       setAddModal((prev) => ({ ...prev, isOpen: false }))
@@ -620,11 +434,7 @@ export const Prediction = () => {
     try {
       setIsSubmitting(true)
       await lotteryApi.deletePrediction(deleteModal.predictionId)
-      
-      // Refresh tournament status if in Free mode to get updated predictions
-      if (!usingTicket) {
-        await refreshTournament()
-      }
+      await refreshTournament()
 
       setDeleteModal((prev) => ({ ...prev, isOpen: false }))
       fetchPredictions()
@@ -642,107 +452,32 @@ export const Prediction = () => {
         <DateDisplay />
 
         <div className="px-4 py-4 space-y-6">
-          {/* Tab Switcher */}
-          <div className="flex p-1 bg-slate-200 rounded-xl">
-            <button
-              onClick={() => setUsingTicket(false)}
-              className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all ${
-                !usingTicket
-                  ? 'bg-white text-primary shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {UI_TEXT.prediction.freeTab}
-            </button>
-            <button
-              onClick={() => setUsingTicket(true)}
-              className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all flex items-center justify-center gap-2 ${
-                usingTicket
-                  ? 'bg-white text-primary shadow-sm'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {UI_TEXT.prediction.ticketTab}
-              {userInfo?.data?.ticket !== undefined && (
-                <span className="bg-primary/10 text-primary text-[10px] px-1.5 py-0.5 rounded-full">
-                  {userInfo.data.ticket}
-                </span>
-              )}
-            </button>
-          </div>
-
-          {usingTicket && (
-            <div className="flex items-center justify-between p-4 bg-white rounded-xl shadow-sm border border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="size-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-500">
-                  <span className="material-symbols-outlined">local_activity</span>
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                    {UI_TEXT.account.balance.points}
-                  </p>
-                  <p className="text-lg font-bold text-slate-900">
-                    {userInfo?.data?.ticket || 0}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setIsConvertModalOpen(true)}
-                  disabled={isConverting}
-                  className="px-2.5 py-1.5 bg-emerald-500 text-white text-[11px] font-bold rounded-lg hover:bg-emerald-600 transition-colors flex items-center gap-1 disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined text-[16px]">sync</span>
-                  {isConverting ? '...' : UI_TEXT.account.topUp.convertButton}
-                </button>
-                <button
-                  onClick={() => setIsTopUpOpen(true)}
-                  className="px-2.5 py-1.5 bg-primary text-white text-[11px] font-bold rounded-lg hover:bg-primary-hover transition-colors flex items-center gap-1"
-                >
-                  <span className="material-symbols-outlined text-[16px]">add_circle</span>
-                  {UI_TEXT.account.topUp.topUpButton}
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-700 border border-amber-100">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-lg">
-                {!usingTicket ? 'trophy' : 'schedule'}
+                trophy
               </span>
               <span className="text-xs font-bold uppercase tracking-wider">
-                {!usingTicket ? (
-                  <>
-                    Tournament #{tournamentId}
-                    {minutesRemaining > 0 || secondsRemaining > 0 ? (
-                      <span className="ml-2 text-amber-600 font-black">
-                        {String(minutesRemaining).padStart(2, '0')}:
-                        {String(secondsRemaining).padStart(2, '0')}
-                      </span>
-                    ) : (
-                      <span className="ml-2 text-amber-600 font-black italic">
-                        {UI_TEXT.prediction.waitingResults}
-                      </span>
-                    )}
-                  </>
-                ) : isAfter19h ? (
-                  UI_TEXT.prediction?.openForTomorrow ||
-                  'Đã mở dự đoán cho ngày mai'
-                ) : isAfter1830 ? (
-                  UI_TEXT.prediction.timeOver
+                Tournament #{tournamentId}
+                {minutesRemaining > 0 || secondsRemaining > 0 ? (
+                  <span className="ml-2 text-amber-600 font-black">
+                    {String(minutesRemaining).padStart(2, '0')}:
+                    {String(secondsRemaining).padStart(2, '0')}
+                  </span>
                 ) : (
-                  UI_TEXT.prediction.waitingResults
+                  <span className="ml-2 text-amber-600 font-black italic">
+                    {UI_TEXT.prediction.waitingResults}
+                  </span>
                 )}
               </span>
             </div>
-            {(usingTicket ? totalTicket : totalFree) > 0 && (
+            {totalFree > 0 && (
               <div className="flex items-center gap-1 bg-amber-100/50 px-2 py-0.5 rounded-md">
                 <span className="material-symbols-outlined text-sm">groups</span>
                 <span className="text-[10px] font-bold">
                   {UI_TEXT.prediction.totalPredictions.replace(
                     '{total}',
-                    (usingTicket ? totalTicket : totalFree).toLocaleString(),
+                    totalFree.toLocaleString(),
                   )}
                 </span>
               </div>
@@ -755,7 +490,7 @@ export const Prediction = () => {
             </div>
           ) : error ? (
             <div className="text-center text-red-500 py-10">{error}</div>
-          ) : isResultPhase && !usingTicket ? (
+          ) : isResultPhase ? (
             <div className="space-y-4">
               <div className="bg-white rounded-xl p-4 shadow-sm border border-amber-100">
                 <p className="text-center text-sm font-bold text-amber-600 uppercase tracking-wider mb-2">
@@ -800,7 +535,7 @@ export const Prediction = () => {
                     isTimeUp={isTimeUp}
                     onAdClick={() => handleAdClick(category)}
                     reward={getRewardValue(category.id)}
-                    adCooldown={usingTicket ? 0 : adCooldown}
+                    adCooldown={adCooldown}
                   />
                   {/* Chèn Widget Ads sau card thứ 2 */}
                   {index === 1 && (
@@ -937,11 +672,7 @@ export const Prediction = () => {
               {UI_TEXT.home.rules.timeTitle}
             </h4>
             <p>
-              {usingTicket 
-                ? UI_TEXT.home.rules.timeContent
-                  .replace('{start}', '19:00')
-                  .replace('{end}', '18:30')
-                : 'Giải đấu miễn phí diễn ra mỗi giờ. Dự đoán từ phút 0 đến phút 45. Kết quả công bố từ phút 45 đến phút 60.'}
+              Giải đấu miễn phí diễn ra mỗi giờ. Dự đoán từ phút 0 đến phút 45. Kết quả công bố từ phút 45 đến phút 60.
             </p>
           </div>
 
@@ -991,20 +722,6 @@ export const Prediction = () => {
           </div>
         </div>
       )}
-
-      <TicketTopUpModal
-        isOpen={isTopUpOpen}
-        onClose={() => setIsTopUpOpen(false)}
-        userId={userId}
-      />
-
-      <TicketConvertModal
-        isOpen={isConvertModalOpen}
-        onClose={() => setIsConvertModalOpen(false)}
-        onConvert={handleConvert}
-        balance={userInfo?.data?.balance || 0}
-        rate={CONVERSION_RATE}
-      />
     </div>
   )
 }
