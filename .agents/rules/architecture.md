@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: "Detailed application bootstrap, routing, tournament lifecycle, and auto-update architecture for tele-web-app."
+description: "Detailed application bootstrap, routing, daily prediction lifecycle, and auto-update architecture for tele-web-app."
 ---
 
 # Architecture Rules
@@ -21,7 +21,7 @@ description: "Detailed application bootstrap, routing, tournament lifecycle, and
 **Preserve**: Do not bypass the membership gate or remove `useAutoUpdate()` without user approval.
 
 ## 2. Routing & Navigation Shell
-Defined in `src/routes/AppRoutes.jsx`:
+Defined in `src/routes/AppRoutes.jsx` (8 active routes):
 - `/` → `Home`
 - `/account` → `Account`
 - `/invite` → `Invite`
@@ -29,19 +29,18 @@ Defined in `src/routes/AppRoutes.jsx`:
 - `/prediction` → `Prediction`
 - `/gift-rain` → `GiftRain`
 - `/flappy-bird` → `FlappyBird`
-- `/tournament-history` → `TournamentHistory`
 - `/test` → `Test` (CPX Research offerwall)
 
 `BottomNavBar` is rendered in `AppContent` (`src/App.jsx`) for all routes **except** `hideNavBarRoutes = ['/flappy-bird', '/gift-rain']`. When adding full-screen game or modal routes, update `hideNavBarRoutes`.
 
 Note: `src/routes/PrivateRoute.jsx` is currently empty and unused.
 
-## 3. Hourly Tournament Engine (`useTournament`)
-`src/hooks/useTournament.js` manages the Free Prediction hourly cycle:
-- Each hourly tournament closes at minute `:45` (`isResultPhase = currentMinutes >= 45`).
-- Combines **REST polling** (`lotteryApi.getTournamentStatus()` + `lotteryApi.getTotalPredictions()` every 60s, or every 10s when `isResultPhase && !fullResult`) with a **WebSocket** (`wss://<API_HOST>/tournaments/ws/tournaments`, auto-reconnects after 3s).
-- On WebSocket `tournament_closed` event: sets `lastWsUpdateTime`, updates `fullResult` and `isResultPhase: true`, and schedules a REST refresh after 1000ms.
-- **Preserve**: Keep the `isRecentWsUpdate` guard in `fetchStatus` so stale REST responses do not overwrite a fresher WebSocket `full_result`.
+## 3. Daily XSMB Prediction Lifecycle
+`src/pages/Prediction/Prediction.jsx` manages daily XSMB predictions in `Asia/Ho_Chi_Minh` time:
+- Cutoff window: `18:30–18:59` VN (`isTimeUp` disables adding/deleting).
+- Result window: `18:45–18:59` VN (`isResultTime` fetches `lotteryApi.getMyPredictionResults(false)` instead of `lotteryApi.getMyPredictions(false)`).
+- Next day opens at `19:00` VN (`isAfter19h`).
+- Note: `useTournament.js`, `useCountdown.js`, and `TournamentHistory.jsx` remain in the repo as legacy unmounted code.
 
 ## 4. Auto-Update Mechanism
 - `vite.config.js` generates `public/version.json` with `{ version: "<timestamp>" }` and defines `__APP_VERSION__` at build/dev startup.

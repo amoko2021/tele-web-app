@@ -14,8 +14,8 @@ description: "API client configuration, endpoints, caching, mock flags, and remo
 
 ## 2. Backend vs. External APIs
 - **Backend APIs** (`lotteryApi.js`, `userApi.js`): Always use `apiClient`.
-  - `userApi`: `/userInfo/:userId` (GET/PUT), `/balance/:userId` (PUT, incremental), `/coins/:userId` (PUT, incremental), `/language/:userId` (PUT), `/bank-account/:userId` (GET/PUT), `/invites/:userId` (GET, 5-min in-memory cache), `/withdraw-history/:userId` (GET), `/withdraw-request` (POST), `/ticket/add/:userId` (POST, `ticket: 0` deducts 1 ticket), `/check-membership/:userId` (GET).
-  - `lotteryApi`: `/my-predictions` (GET/POST), `/my-predictions/ticket` (POST), `/my-predictions/:id` (DELETE), `/my-predictions/result` (GET), `/total-predictions` (GET), `/tournaments/current` (GET), `/tournaments/my-history` (GET), plus legacy `/prediction`, `/prediction-loto`, `/prediction/today/:userId`, `/predictions/today/:userId`.
+  - `userApi`: `/userInfo/:userId` (GET/PUT), `/balance/:userId` (PUT, incremental), `/coins/:userId` (PUT, incremental), `/language/:userId` (PUT), `/bank-account/:userId` (GET/PUT), `/invites/:userId` (GET, 5-min in-memory cache), `/withdraw-history/:userId` (GET), `/withdraw-request` (POST), `/check-membership/:userId` (GET). (Ticket endpoints `/ticket/add/:userId` still exist in `userApi.js` but are unused by the UI.)
+  - `lotteryApi`: `/my-predictions` (GET/POST with `using_ticket=false`), `/my-predictions/:id` (DELETE), `/my-predictions/result` (GET with `using_ticket=false`), `/total-predictions` (GET). (Tournament and ticket methods still exist in `lotteryApi.js` but are unused by the UI.)
 - **External 3rd-party APIs**: Use raw `axios.get` directly (never `apiClient`) so Telegram `initData` is not sent externally:
   - `lotteryApi.getXSMB()` → `VITE_LOTTERY_API_URL` (`https://api-xsmb-today.onrender.com/api/v1`), cached in memory for the same day outside `18:00–18:30`.
   - `useLotteryHistory` → `VITE_LOTTERY_HISTORY_URL` (GitHub raw `xsmb.json`).

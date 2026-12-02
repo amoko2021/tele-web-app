@@ -12,17 +12,16 @@ description: "UI styling, localization (UI_TEXT), icons, modals, and ad-gating U
 - **Icons**: Material Symbols Outlined (`<span className="material-symbols-outlined">...</span>`) and `lucide-react` (used in `BottomNavBar` and `Invite`).
 
 ## 2. Localization (`src/config/uiText.js`)
-- `UI_TEXT` exports either `VI_TEXT` or `EN_TEXT` (default `'en'`) based on `getLanguage()` at **module load time** (reads `telegramAuthService.getCachedValidation()` first, then `window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code`).
-- Keep `VI_TEXT` and `EN_TEXT` keys in sync whenever adding new UI text.
-- Note: Changing language requires a full page reload to re-evaluate `UI_TEXT`.
+- `UI_TEXT` exports `VI_TEXT` directly (Vietnamese-only UI; `EN_TEXT` remains in the file unused).
+- Always add new user-facing copy to `VI_TEXT` in `src/config/uiText.js`.
 
 ## 3. Ad-Gating & Rewarded Ads (`Prediction.jsx` & Ad Hooks)
-`Prediction.jsx` gates Free-mode predictions behind ad views (with a 15-second `adCooldown` between ads) using `pendingCategoryRef` so ad callbacks access the selected category:
+`Prediction.jsx` gates daily predictions behind ad views (with a 15-second `adCooldown` between ads) using `pendingCategoryRef` so ad callbacks access the selected category:
 - Category `1` (`db_2`): `useMonetag` (`type: 'pop'`)
 - Category `2` (`loto_2`): `useMonetag` (default type)
 - Category `3` (`db_3`): `useSonarAds` (`window.Sonar.show`)
 - Category `4` (`loto_3`): `useAdsgram` (with `fallbackBlockId`)
-- Ticket mode (`usingTicket === true`) skips ads and deducts 1 ticket via `userApi.deductTicket(userId)` before `lotteryApi.addPrediction`.
 - `Home.jsx` and `Prediction.jsx` also embed `<TadsWidget />` from `react-tads-widget`.
 
 **Mistake to avoid**: Always pass `userId` to ad hooks that reward coins (`useMonetag`, `useSonarAds`, `useTads`), and preserve `pendingCategoryRef` cleanup in both success and error callbacks.
+In `SpecialPrize.jsx` and `ResultsTable.jsx`, always coerce prize values with `String(num)` before calling `.slice(...)` because historical `xsmb.json` entries may contain numeric values.
