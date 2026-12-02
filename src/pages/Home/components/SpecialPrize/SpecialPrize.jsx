@@ -25,21 +25,22 @@ export const SpecialPrize = ({ number, myPredictions }) => {
   }
 
   const renderNumber = (num) => {
-    if (!num || num === '-----') return num;
-    
+    if (num === null || num === undefined || num === '' || num === '-----') return '-----';
+
+    const numStr = String(num);
     let highlightLength = 0;
-    
-    const last3 = num.slice(-3);
-    const last2 = num.slice(-2);
-    
+
+    const last3 = numStr.slice(-3);
+    const last2 = numStr.slice(-2);
+
     if (winningPredictions.db3.includes(last3)) highlightLength = 3;
     else if (winningPredictions.db2.includes(last2)) highlightLength = 2;
     else if (winningPredictions.loto3.includes(last3)) highlightLength = 3;
     else if (winningPredictions.loto2.includes(last2)) highlightLength = 2;
-    
+
     if (highlightLength > 0) {
-      const normalPart = num.slice(0, num.length - highlightLength);
-      const highlightPart = num.slice(-highlightLength);
+      const normalPart = numStr.slice(0, numStr.length - highlightLength);
+      const highlightPart = numStr.slice(-highlightLength);
       return (
         <span>
           {normalPart}
@@ -47,8 +48,8 @@ export const SpecialPrize = ({ number, myPredictions }) => {
         </span>
       );
     }
-    
-    return num;
+
+    return numStr;
   }
 
   return (

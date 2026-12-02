@@ -4,7 +4,11 @@ const SkeletonNumber = ({ width = 'w-12' }) => (
   <div className={`${width} h-5 animate-pulse rounded bg-slate-200`}></div>
 )
 
-const isLoading = (value) => !value || value === UI_TEXT.home.results.updating
+const isLoading = (value) =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  value === UI_TEXT.home.results.updating
 
 // Transform history API format to current format
 const transformHistoryData = (historyData) => {
@@ -78,26 +82,27 @@ export const ResultsTable = ({ results, myPredictions }) => {
 
   const renderNumber = (num, isDB = false) => {
     if (isLoading(num)) return <SkeletonNumber width="w-14" />
-    
+
+    const numStr = String(num);
     let highlightLength = 0;
-    
+
     if (isDB) {
-      const last3 = num.slice(-3);
-      const last2 = num.slice(-2);
+      const last3 = numStr.slice(-3);
+      const last2 = numStr.slice(-2);
       if (winningPredictions.db3.includes(last3)) highlightLength = 3;
       else if (winningPredictions.db2.includes(last2)) highlightLength = 2;
     }
-    
+
     if (highlightLength === 0) {
-      const last3 = num.slice(-3);
-      const last2 = num.slice(-2);
+      const last3 = numStr.slice(-3);
+      const last2 = numStr.slice(-2);
       if (winningPredictions.loto3.includes(last3)) highlightLength = 3;
       else if (winningPredictions.loto2.includes(last2)) highlightLength = 2;
     }
-    
+
     if (highlightLength > 0) {
-      const normalPart = num.slice(0, num.length - highlightLength);
-      const highlightPart = num.slice(-highlightLength);
+      const normalPart = numStr.slice(0, numStr.length - highlightLength);
+      const highlightPart = numStr.slice(-highlightLength);
       return (
         <span className="relative">
           {normalPart}
@@ -105,8 +110,8 @@ export const ResultsTable = ({ results, myPredictions }) => {
         </span>
       );
     }
-    
-    return <span>{num}</span>;
+
+    return <span>{numStr}</span>;
   }
 
   return (

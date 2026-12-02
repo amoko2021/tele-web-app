@@ -18,7 +18,7 @@ export const useLotteryHistory = () => {
       try {
         setLoading(true)
         const response = await axios.get(LOTTERY_HISTORY_API)
-        setAllResults(response.data)
+        setAllResults(Array.isArray(response.data) ? response.data : [])
         setError(null)
       } catch (err) {
         console.error('Error fetching lottery history:', err)
@@ -33,11 +33,13 @@ export const useLotteryHistory = () => {
 
   // Update current result when date or data changes
   useEffect(() => {
-    if (allResults.length === 0) return
+    if (!Array.isArray(allResults) || allResults.length === 0) return
 
     const dateString = formatDateToString(currentDate)
     const result = allResults.find((item) => {
+      if (!item?.date) return false
       const itemDate = new Date(item.date)
+      if (Number.isNaN(itemDate.getTime())) return false
       return formatDateToString(itemDate) === dateString
     })
 
@@ -93,8 +95,11 @@ export const useLotteryHistory = () => {
 
   // Check if we can navigate previous (has data)
   const canGoPrevious = useCallback(() => {
-    if (allResults.length === 0) return false
+    if (!Array.isArray(allResults) || allResults.length === 0 || !allResults[0]?.date) {
+      return false
+    }
     const oldestDate = new Date(allResults[0].date)
+    if (Number.isNaN(oldestDate.getTime())) return false
     const current = new Date(currentDate)
     current.setHours(0, 0, 0, 0)
     oldestDate.setHours(0, 0, 0, 0)
