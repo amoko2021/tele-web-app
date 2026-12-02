@@ -43,7 +43,7 @@ export function useMonetag({
   // Helper to get consistent ymid
   const getYmid = useCallback(() => {
     const baseId = userId?.toString() || 'guest-user'
-    return `${baseId}-${Date.now()}`
+    return `${baseId}_${Date.now()}`
   }, [userId])
 
   // Auto-preload on mount or when dependencies change
@@ -52,7 +52,11 @@ export function useMonetag({
 
     const ymid = getYmid()
     // Preload silently
-    adHandler({ type: 'preload', ymid })
+    adHandler({
+      type: 'preload',
+      ymid,
+      ...(userId ? { requestVar: userId.toString() } : {}),
+    })
       .then(() => {
         setAdReady(true)
       })
@@ -60,7 +64,7 @@ export function useMonetag({
         console.warn('Monetag auto-preload failed:', error)
         setAdReady(false)
       })
-  }, [adHandler, getYmid])
+  }, [adHandler, getYmid, userId])
 
   const preloadAd = useCallback(
     async (ymid) => {
@@ -71,7 +75,13 @@ export function useMonetag({
 
       try {
         setIsLoading(true)
-        await withTimeout(adHandler({ type: 'preload', ymid }))
+        await withTimeout(
+          adHandler({
+            type: 'preload',
+            ymid,
+            ...(userId ? { requestVar: userId.toString() } : {}),
+          })
+        )
         setAdReady(true)
         return true
       } catch (error) {
@@ -82,7 +92,7 @@ export function useMonetag({
         setIsLoading(false)
       }
     },
-    [adHandler]
+    [adHandler, userId]
   )
 
   const showMonetagAd = useCallback(
@@ -122,7 +132,14 @@ export function useMonetag({
         if (!adReady) {
           try {
             // Reduced timeout to 4s
-            await withTimeout(adHandler({ type: 'preload', ymid }), 4000) 
+            await withTimeout(
+              adHandler({
+                type: 'preload',
+                ymid,
+                ...(userId ? { requestVar: userId.toString() } : {}),
+              }),
+              4000
+            )
             setAdReady(true)
           } catch (preloadError) {
             await executeFallback(preloadError)
@@ -133,7 +150,13 @@ export function useMonetag({
           // 2. Show Ad
         try {
           setIsLoading(false) // Stop loading before showing ad
-          await withTimeout(adHandler({ ymid, ...(type ? { type } : {}) }))
+          await withTimeout(
+            adHandler({
+              ymid,
+              ...(userId ? { requestVar: userId.toString() } : {}),
+              ...(type ? { type } : {}),
+            })
+          )
           // Reset ready state after showing
           setAdReady(false)
         } catch (showError) {

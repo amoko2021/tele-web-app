@@ -1,6 +1,9 @@
+import { useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { TadsWidget } from 'react-tads-widget'
-import { useXSMB } from '../../hooks'
+import { useXSMB, useTelegram, useEventSocket } from '../../hooks'
 import { useLotteryHistory } from '../../hooks/useLotteryHistory'
+import userApi from '../../services/api/userApi'
 import { DateNavigation } from './components/DateNavigation'
 import { SpecialPrize } from './components/SpecialPrize'
 import { ResultsTable } from './components/ResultsTable'
@@ -9,7 +12,27 @@ import { TaskButton } from './components/TaskButton'
 import { UI_TEXT } from '../../config/uiText'
 
 export const Home = () => {
+  const { user } = useTelegram()
+  const userId = user?.id
+  const navigate = useNavigate()
   const { data: xsmbData, loading } = useXSMB()
+
+  const handleOpenPredictDialog = useCallback(
+    (data) => {
+      if (Number(data?.coins_added) > 0 && userId) {
+        userApi.getUserInfo(userId).catch((err) => {
+          console.warn('Failed to refresh user info:', err)
+        })
+      }
+      navigate('/prediction', { state: { openPredictDialog: true } })
+    },
+    [userId, navigate],
+  )
+
+  useEventSocket({
+    userId,
+    onOpenPredictDialog: handleOpenPredictDialog,
+  })
   const {
     currentResult,
     currentDate,

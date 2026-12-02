@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { TadsWidget } from 'react-tads-widget'
 import { DateDisplay } from './components/DateDisplay'
 import { PredictionCategoryCard } from './components/PredictionCategoryCard'
@@ -10,12 +11,15 @@ import { useAdsgram } from '../../hooks/useAdsgram'
 import { useSonarAds } from '../../hooks/useSonarAds'
 import { useMonetag } from '../../hooks/useMonetag'
 import { useTads } from '../../hooks/useTads'
+import { useEventSocket } from '../../hooks/useEventSocket'
 import { UI_TEXT } from '../../config/uiText'
 // import { HeaderSection } from './components/HeaderSection'
 
 export const Prediction = () => {
   const { user } = useTelegram()
   const userId = user?.id
+  const location = useLocation()
+  const navigate = useNavigate()
 
   const [categories, setCategories] = useState([])
   const [totalPredictions, setTotalPredictions] = useState(0)
@@ -116,6 +120,12 @@ export const Prediction = () => {
     }
   }
 
+  // Track modal open state for WebSocket event handler
+  const isAddModalOpenRef = useRef(false)
+  useEffect(() => {
+    isAddModalOpenRef.current = addModal.isOpen
+  }, [addModal.isOpen])
+
   // Helper to open modal
   const openAddModal = useCallback((category) => {
     const getDigitCount = (id) => {
@@ -132,6 +142,40 @@ export const Prediction = () => {
     setInputNumber('')
     setAddError('')
   }, [])
+
+  // WebSocket event handler for Monetag postback
+  const handleOpenPredictDialogEvent = useCallback(
+    (data) => {
+      if (Number(data?.coins_added) > 0 && userId) {
+        userApi.getUserInfo(userId).catch((err) => {
+          console.warn('Failed to refresh user info:', err)
+        })
+      }
+
+      if (isTimeUp) return
+
+      const targetCategory =
+        pendingCategoryRef.current ||
+        categories[0] || {
+          id: 1,
+          title: getCategoryTitle(1),
+        }
+
+      pendingCategoryRef.current = null
+      if (!isAddModalOpenRef.current) {
+        openAddModal({
+          ...targetCategory,
+          title: targetCategory.title || getCategoryTitle(targetCategory.id),
+        })
+      }
+    },
+    [userId, isTimeUp, categories, openAddModal],
+  )
+
+  useEventSocket({
+    userId,
+    onOpenPredictDialog: handleOpenPredictDialogEvent,
+  })
 
   // Common Ad Success Handler
   const handleAdSuccess = useCallback(() => {
@@ -306,6 +350,31 @@ export const Prediction = () => {
     fetchPredictions()
   }, [fetchPredictions])
 
+  // Open prediction dialog when navigated from Home via WebSocket event
+  useEffect(() => {
+    if (location.state?.openPredictDialog && !loading) {
+      const targetCategory = categories[0] || {
+        id: 1,
+        title: getCategoryTitle(1),
+      }
+      if (!isTimeUp && !isAddModalOpenRef.current) {
+        openAddModal({
+          ...targetCategory,
+          title: targetCategory.title || getCategoryTitle(targetCategory.id),
+        })
+      }
+      navigate(location.pathname, { replace: true, state: {} })
+    }
+  }, [
+    location.state,
+    location.pathname,
+    loading,
+    categories,
+    isTimeUp,
+    openAddModal,
+    navigate,
+  ])
+
   const handleManage = (id) => {
     console.log('Manage category:', id)
   }
@@ -378,7 +447,11 @@ export const Prediction = () => {
       //showAdsgramForMoney()
       const monetagSdkName = `show_${import.meta.env.VITE_MONETAG_ZONE_ID || '12404338'}`
       if (typeof window[monetagSdkName] === 'function') {
-        window[monetagSdkName]().then(() => {
+        const ymid = `${userId || 'guest-user'}_${Date.now()}`
+        window[monetagSdkName]({
+          ymid,
+          ...(userId ? { requestVar: userId.toString() } : {}),
+        }).then(() => {
           alert(UI_TEXT.home.alerts.rewardReceived);
         }).catch(() => {
           alert(UI_TEXT.home.alerts.adError);
