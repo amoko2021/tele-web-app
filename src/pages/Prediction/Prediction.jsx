@@ -2,11 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { TadsWidget } from 'react-tads-widget'
 import { DateDisplay } from './components/DateDisplay'
 import { PredictionCategoryCard } from './components/PredictionCategoryCard'
-import { ResultsTable } from '../Home/components/ResultsTable'
-import { SpecialPrize } from '../Home/components/SpecialPrize'
 import lotteryApi from '../../services/api/lotteryApi'
 import userApi from '../../services/api/userApi'
-import { useTournament } from '../../hooks'
 import { Modal } from '../../components/common/Modal/Modal'
 import { useTelegram } from '../../hooks/useTelegram'
 import { useAdsgram } from '../../hooks/useAdsgram'
@@ -20,11 +17,10 @@ export const Prediction = () => {
   const { user } = useTelegram()
   const userId = user?.id
 
-  const { isResultPhase, fullResult, myPredictions, totalFree, id: tournamentId, minutesRemaining, secondsRemaining, refresh: refreshTournament } = useTournament()
-
   const [categories, setCategories] = useState([])
+  const [totalPredictions, setTotalPredictions] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [error] = useState(null)
+  const [error, setError] = useState(null)
 
   // Use a ref to store the pending category for ad callbacks to access latest value
   const pendingCategoryRef = useRef(null)
@@ -66,7 +62,19 @@ export const Prediction = () => {
     }
   }, [adCooldown])
 
-  const isTimeUp = isResultPhase
+  const getVNDate = () => {
+    const nowVN = new Date().toLocaleString('en-US', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+    })
+    return new Date(nowVN)
+  }
+
+  const vnNow = getVNDate()
+  const vnTotalMinutes = vnNow.getHours() * 60 + vnNow.getMinutes()
+  const isTimeUp = vnTotalMinutes >= 1110 && vnTotalMinutes < 1140 // 18:30 - 18:59
+  const isAfter1830 = vnNow.getHours() === 18 && vnNow.getMinutes() >= 30
+  const isResultTime = vnNow.getHours() === 18 && vnNow.getMinutes() >= 45
+  const isAfter19h = vnNow.getHours() >= 19
 
   const getCategoryKey = (id) => {
     const map = {
@@ -270,12 +278,29 @@ export const Prediction = () => {
   })
 
   // Fetch predictions
-  const fetchPredictions = useCallback(() => {
-    if (myPredictions) {
-      setCategories(myPredictions)
+  const fetchPredictions = useCallback(async () => {
+    try {
+      setLoading(true)
+      const [response, totalRes] = await Promise.all([
+        isResultTime
+          ? lotteryApi.getMyPredictionResults(false)
+          : lotteryApi.getMyPredictions(false),
+        lotteryApi.getTotalPredictions().catch(() => null),
+      ])
+
+      if (response && response.data && response.data.categories) {
+        setCategories(response.data.categories)
+      }
+      if (totalRes && totalRes.data) {
+        setTotalPredictions(totalRes.data.total_free ?? totalRes.data.total ?? 0)
+      }
+    } catch (err) {
+      console.error('Failed to fetch predictions', err)
+      setError(UI_TEXT.prediction.loadingError)
+    } finally {
       setLoading(false)
     }
-  }, [myPredictions])
+  }, [isResultTime])
 
   useEffect(() => {
     fetchPredictions()
@@ -384,7 +409,6 @@ export const Prediction = () => {
       setAddError('')
 
       await lotteryApi.addPrediction(addModal.categoryKey, inputNumber, false)
-      await refreshTournament()
 
       // Success
       setAddModal((prev) => ({ ...prev, isOpen: false }))
@@ -434,7 +458,6 @@ export const Prediction = () => {
     try {
       setIsSubmitting(true)
       await lotteryApi.deletePrediction(deleteModal.predictionId)
-      await refreshTournament()
 
       setDeleteModal((prev) => ({ ...prev, isOpen: false }))
       fetchPredictions()
@@ -455,29 +478,23 @@ export const Prediction = () => {
           <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-700 border border-amber-100">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-lg">
-                trophy
+                schedule
               </span>
               <span className="text-xs font-bold uppercase tracking-wider">
-                Giải đấu #{tournamentId}
-                {minutesRemaining > 0 || secondsRemaining > 0 ? (
-                  <span className="ml-2 text-amber-600 font-black">
-                    {String(minutesRemaining).padStart(2, '0')}:
-                    {String(secondsRemaining).padStart(2, '0')}
-                  </span>
-                ) : (
-                  <span className="ml-2 text-amber-600 font-black italic">
-                    {UI_TEXT.prediction.waitingResults}
-                  </span>
-                )}
+                {isAfter19h
+                  ? UI_TEXT.prediction.openForTomorrow
+                  : isAfter1830
+                    ? UI_TEXT.prediction.timeOver
+                    : UI_TEXT.prediction.waitingResults}
               </span>
             </div>
-            {totalFree > 0 && (
+            {totalPredictions > 0 && (
               <div className="flex items-center gap-1 bg-amber-100/50 px-2 py-0.5 rounded-md">
                 <span className="material-symbols-outlined text-sm">groups</span>
                 <span className="text-[10px] font-bold">
                   {UI_TEXT.prediction.totalPredictions.replace(
                     '{total}',
-                    totalFree.toLocaleString(),
+                    totalPredictions.toLocaleString(),
                   )}
                 </span>
               </div>
@@ -490,27 +507,6 @@ export const Prediction = () => {
             </div>
           ) : error ? (
             <div className="text-center text-red-500 py-10">{error}</div>
-          ) : isResultPhase ? (
-            <div className="space-y-4">
-              <div className="bg-white rounded-xl p-4 shadow-sm border border-amber-100">
-                <p className="text-center text-sm font-bold text-amber-600 uppercase tracking-wider mb-2">
-                  Giải đấu #{tournamentId} - {UI_TEXT.prediction.waitingResults}
-                </p>
-                {fullResult ? (
-                  <>
-                    <SpecialPrize number={fullResult?.ĐB?.[0] || fullResult?.results?.ĐB?.[0] || fullResult?.special} myPredictions={myPredictions} />
-                    <ResultsTable results={fullResult?.results || fullResult} myPredictions={myPredictions} />
-                  </>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-10 gap-3">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-amber-500"></div>
-                    <p className="text-xs text-amber-600 font-medium italic">
-                      {UI_TEXT.home.results.updating}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
           ) : (
             <>
               {categories.map((category, index) => (
@@ -672,7 +668,9 @@ export const Prediction = () => {
               {UI_TEXT.home.rules.timeTitle}
             </h4>
             <p>
-              Giải đấu miễn phí diễn ra mỗi giờ. Dự đoán từ phút 0 đến phút 45. Kết quả công bố từ phút 45 đến phút 60.
+              {UI_TEXT.home.rules.timeContent
+                .replace('{start}', '19:00')
+                .replace('{end}', '18:30')}
             </p>
           </div>
 

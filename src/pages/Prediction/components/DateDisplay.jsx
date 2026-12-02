@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
 import { UI_TEXT } from '../../../config/uiText'
 
 const getDateStr = () => {
@@ -24,7 +23,6 @@ const getDateStr = () => {
 }
 
 export const DateDisplay = () => {
-  const navigate = useNavigate()
   const [dateStr] = useState(getDateStr)
 
   return (
@@ -38,12 +36,6 @@ export const DateDisplay = () => {
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm font-bold text-slate-900">{dateStr}</span>
-          <button
-            onClick={() => navigate('/tournament-history')}
-            className="flex items-center justify-center size-8 rounded-lg bg-slate-50 text-slate-500 hover:bg-slate-100 transition-colors"
-          >
-            <span className="material-symbols-outlined text-lg">history</span>
-          </button>
         </div>
       </div>
     </div>
