@@ -20,6 +20,7 @@ export const mockUserInfo = {
     user_id: 123456,
     balance: 1000.5,
     coins: 5000,
+    ticket: 0,
     wallet: 'DUONG VAN DOAN - 0385901122 - VPBANK',
     join_date: '2026-01-04',
     language: 'vi',

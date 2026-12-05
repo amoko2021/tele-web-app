@@ -1,33 +1,34 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { TadsWidget } from 'react-tads-widget'
 import { DateDisplay } from './components/DateDisplay'
 import { PredictionCategoryCard } from './components/PredictionCategoryCard'
 import lotteryApi from '../../services/api/lotteryApi'
-import userApi from '../../services/api/userApi'
 import { Modal } from '../../components/common/Modal/Modal'
 import { useTelegram } from '../../hooks/useTelegram'
-import { useAdsgram } from '../../hooks/useAdsgram'
-import { useSonarAds } from '../../hooks/useSonarAds'
+import { useUserInfo } from '../../hooks/useApi'
 import { useMonetag } from '../../hooks/useMonetag'
-import { useTads } from '../../hooks/useTads'
-import { useEventSocket } from '../../hooks/useEventSocket'
 import { UI_TEXT } from '../../config/uiText'
 // import { HeaderSection } from './components/HeaderSection'
 
 export const Prediction = () => {
   const { user } = useTelegram()
   const userId = user?.id
-  const location = useLocation()
-  const navigate = useNavigate()
+  const { data: userInfo, refetch: refetchUserInfo } = useUserInfo(userId)
 
   const [categories, setCategories] = useState([])
   const [totalPredictions, setTotalPredictions] = useState(0)
+  const [ticketCount, setTicketCount] = useState(0)
+  const [isPollingUserInfo, setIsPollingUserInfo] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   // Use a ref to store the pending category for ad callbacks to access latest value
   const pendingCategoryRef = useRef(null)
+  const preAdSnapshotRef = useRef({ ticket: 0, coins: 0 })
+  const pollTimerRef = useRef(null)
+  const isMountedRef = useRef(true)
+
+  // No-ticket prompt modal state
+  const [noTicketModalOpen, setNoTicketModalOpen] = useState(false)
 
   // Add Modal State
   const [addModal, setAddModal] = useState({
@@ -120,11 +121,22 @@ export const Prediction = () => {
     }
   }
 
-  // Track modal open state for WebSocket event handler
-  const isAddModalOpenRef = useRef(false)
+  // Sync ticketCount from userInfo
   useEffect(() => {
-    isAddModalOpenRef.current = addModal.isOpen
-  }, [addModal.isOpen])
+    if (userInfo?.data?.ticket !== undefined && userInfo?.data?.ticket !== null) {
+      setTicketCount(Number(userInfo.data.ticket) || 0)
+    }
+  }, [userInfo])
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current)
+      }
+    }
+  }, [])
 
   // Helper to open modal
   const openAddModal = useCallback((category) => {
@@ -136,190 +148,70 @@ export const Prediction = () => {
       isOpen: true,
       categoryId: category.id,
       categoryKey: getCategoryKey(category.id),
-      title: category.title,
+      title: category.title || getCategoryTitle(category.id),
       maxDigits: getDigitCount(category.id),
     })
     setInputNumber('')
     setAddError('')
   }, [])
 
-  // WebSocket event handler for Monetag postback
-  const handleOpenPredictDialogEvent = useCallback(
-    (data) => {
-      if (Number(data?.coins_added) > 0 && userId) {
-        userApi.getUserInfo(userId).catch((err) => {
-          console.warn('Failed to refresh user info:', err)
-        })
-      }
+  // Poll GET /userInfo/{user_id} after Monetag ad until postback updates ticket/coins
+  const pollUserInfoAfterAd = useCallback(
+    async (attempt = 0) => {
+      if (!isMountedRef.current || !userId) return
 
-      if (isTimeUp) return
+      const maxAttempts = 5
+      const pollDelayMs = 1500
+      const { ticket: prevTicket, coins: prevCoins } = preAdSnapshotRef.current
 
-      const targetCategory =
-        pendingCategoryRef.current ||
-        categories[0] || {
-          id: 1,
-          title: getCategoryTitle(1),
+      setIsPollingUserInfo(true)
+      const updated = await refetchUserInfo()
+      if (!isMountedRef.current) return
+
+      const newTicket = Number(updated?.data?.ticket ?? 0)
+      const newCoins = Number(updated?.data?.coins ?? 0)
+      const hasUpdated = newTicket > prevTicket || newCoins > prevCoins
+
+      if (hasUpdated || attempt >= maxAttempts) {
+        setIsPollingUserInfo(false)
+        setTicketCount(newTicket)
+
+        if (pendingCategoryRef.current && !isTimeUp && newTicket > 0) {
+          const category = pendingCategoryRef.current
+          pendingCategoryRef.current = null
+          openAddModal(category)
         }
-
-      pendingCategoryRef.current = null
-      if (!isAddModalOpenRef.current) {
-        openAddModal({
-          ...targetCategory,
-          title: targetCategory.title || getCategoryTitle(targetCategory.id),
-        })
+        return
       }
+
+      pollTimerRef.current = setTimeout(() => {
+        pollUserInfoAfterAd(attempt + 1)
+      }, pollDelayMs)
     },
-    [userId, isTimeUp, categories, openAddModal],
+    [userId, refetchUserInfo, isTimeUp, openAddModal],
   )
 
-  useEventSocket({
-    userId,
-    onOpenPredictDialog: handleOpenPredictDialogEvent,
-  })
-
-  // Common Ad Success Handler
+  // Monetag Ad Success Handler
   const handleAdSuccess = useCallback(() => {
     setAdCooldown(15)
-    const category = pendingCategoryRef.current
-    if (category) {
-      openAddModal(category)
-      pendingCategoryRef.current = null
-    }
-  }, [openAddModal])
-
-  // Ad Success Handler for time-up ads (earn random money instead of opening modal)
-  const handleAdSuccessForMoney = useCallback(async () => {
-    setAdCooldown(15)
-    try {
-      // Random amount between 10-100 with 90% chance for 10-20, 10% chance for 21-100
-      const rand = Math.random()
-      let randomAmount
-      if (rand < 0.9) {
-        // 90% chance: 10-20
-        randomAmount = Math.floor(Math.random() * 11) + 10
-      } else {
-        // 10% chance: 21-100
-        randomAmount = Math.floor(Math.random() * 80) + 21
-      }
-
-      // Get current balance
-      // const userInfo = await userApi.getUserInfo(userId)
-      // const currentBalance = userInfo?.data?.balance || 0
-      // const newBalance = currentBalance + randomAmount
-
-      // Update coins
-      await userApi.updateCoins(userId, randomAmount)
-
-      // Show success notification
-      if (window.Telegram?.WebApp) {
-        window.Telegram.WebApp.showAlert(
-          UI_TEXT.home.alerts.rewardFromAd.replace('{amount}', randomAmount),
-        )
-      }
-
-      pendingCategoryRef.current = null
-    } catch (err) {
-      console.error('Failed to add money after ad:', err)
-      if (window.Telegram?.WebApp) {
-        window.Telegram.WebApp.showAlert(UI_TEXT.common.error)
-      }
-    }
-  }, [userId])
+    setNoTicketModalOpen(false)
+    pollUserInfoAfterAd(0)
+  }, [pollUserInfoAfterAd])
 
   const handleAdError = useCallback((err) => {
     console.error('Ad failed', err)
     pendingCategoryRef.current = null
   }, [])
 
-  const onAdsNotFound = useCallback(() => {
-    console.log('No widget ads found for this user')
-  }, [])
-
-  // 1. Adsgram Hook (for db_2, loto_2)
-  const showAdsgram = useAdsgram({
-    blockId: import.meta.env.VITE_ADSGRAM_BLOCK_ID || '20539',
-    fallbackBlockId: import.meta.env.VITE_ADSGRAM_FALLBACK_BLOCK_ID || '20540',
-    onReward: handleAdSuccess,
-    onError: handleAdError,
-  })
-
-  // 2. SonarAds Hook (for db_3)
-  const { handleWatchAds: showSonar } = useSonarAds({
-    userId,
-    onReward: handleAdSuccess,
-    onError: handleAdError,
-  })
-
-  // 3. Monetag Hook (for loto_3)
+  // Monetag Hook (used for all ad views)
   const { handleWatchAds: showMonetag, isLoading: isMonetagLoading } =
     useMonetag({
       userId,
       zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
       onReward: handleAdSuccess,
       onError: handleAdError,
-      isPrediction: true,
+      isPrediction: false,
     })
-
-  // 3.1 Monetag Hook (for db_2 - pop)
-  const { handleWatchAds: showMonetagPop, isLoading: isMonetagPopLoading } =
-    useMonetag({
-      userId,
-      zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
-      onReward: handleAdSuccess,
-      onError: handleAdError,
-      type: 'pop',
-      isPrediction: true,
-    })
-
-  // 4. Tads Hook (for db_2)
-  useTads({
-    userId,
-    widgetId: import.meta.env.VITE_TADS_WIDGET_ID_1 || '9228',
-    onReward: handleAdSuccess,
-    onError: handleAdError,
-  })
-
-  // Ad hooks for time-up (earn money instead of opening modal)
-  useAdsgram({
-    blockId: import.meta.env.VITE_ADSGRAM_BLOCK_ID || '20539',
-    fallbackBlockId: import.meta.env.VITE_ADSGRAM_FALLBACK_BLOCK_ID || '20540',
-    onReward: handleAdSuccessForMoney,
-    onError: handleAdError,
-  })
-
-  const { handleWatchAds: showSonarForMoney } = useSonarAds({
-    userId,
-    onReward: handleAdSuccessForMoney,
-    onError: handleAdError,
-  })
-
-  const {
-    handleWatchAds: showMonetagForMoney,
-    isLoading: isMonetagMoneyLoading,
-  } = useMonetag({
-    userId,
-    zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
-    onReward: handleAdSuccessForMoney,
-    onError: handleAdError,
-  })
-
-  const {
-    handleWatchAds: showMonetagPopForMoney,
-    isLoading: isMonetagPopMoneyLoading,
-  } = useMonetag({
-    userId,
-    zoneId: import.meta.env.VITE_MONETAG_ZONE_ID || '12404338',
-    onReward: handleAdSuccessForMoney,
-    onError: handleAdError,
-    type: 'pop',
-  })
-
-  useTads({
-    userId,
-    widgetId: import.meta.env.VITE_TADS_WIDGET_ID_1 || '9228',
-    onReward: handleAdSuccessForMoney,
-    onError: handleAdError,
-  })
 
   // Fetch predictions
   const fetchPredictions = useCallback(async () => {
@@ -350,124 +242,56 @@ export const Prediction = () => {
     fetchPredictions()
   }, [fetchPredictions])
 
-  // Open prediction dialog when navigated from Home via WebSocket event
-  useEffect(() => {
-    if (location.state?.openPredictDialog && !loading) {
-      const targetCategory = categories[0] || {
-        id: 1,
-        title: getCategoryTitle(1),
-      }
-      if (!isTimeUp && !isAddModalOpenRef.current) {
-        openAddModal({
-          ...targetCategory,
-          title: targetCategory.title || getCategoryTitle(targetCategory.id),
-        })
-      }
-      navigate(location.pathname, { replace: true, state: {} })
-    }
-  }, [
-    location.state,
-    location.pathname,
-    loading,
-    categories,
-    isTimeUp,
-    openAddModal,
-    navigate,
-  ])
-
   const handleManage = (id) => {
     console.log('Manage category:', id)
   }
 
+  const handleWatchMonetagAd = useCallback(() => {
+    if (adCooldown > 0) {
+      if (window.Telegram?.WebApp?.showAlert) {
+        window.Telegram.WebApp.showAlert(
+          UI_TEXT.home.alerts.adCooldown.replace('{seconds}', adCooldown),
+        )
+      } else {
+        alert(UI_TEXT.home.alerts.adCooldown.replace('{seconds}', adCooldown))
+      }
+      return
+    }
+
+    preAdSnapshotRef.current = {
+      ticket: ticketCount,
+      coins: Number(userInfo?.data?.coins) || 0,
+    }
+    showMonetag(0)
+  }, [adCooldown, ticketCount, userInfo, showMonetag])
+
   const handleAdd = (category) => {
-    // Check time first
     if (isTimeUp) {
       return
     }
 
-    if (adCooldown > 0) {
-      if (window.Telegram?.WebApp?.showAlert) {
-        window.Telegram.WebApp.showAlert(
-          UI_TEXT.home.alerts.adCooldown.replace('{seconds}', adCooldown),
-        )
-      }
+    if (ticketCount > 0) {
+      openAddModal(category)
       return
     }
 
-    // Store category in ref for callback access
     pendingCategoryRef.current = category
-
-    // Logic: check category ID and show appropriate ad
-    // db_2 (1), loto_2 (2) -> Adsgram
-    // db_3 (3) -> Sonar
-    // loto_3 (4) -> Monetag
-
-    if (category.id === 2) {
-      showMonetag(0)
-    } else if (category.id === 3) {
-      // Pass 0 or minimal reward since the goal is just gating
-      showSonar(0)
-    } else if (category.id === 1) {
-      showMonetagPop(0)
-    } else if (category.id === 4) {
-      showAdsgram()
-    } else {
-      // Fallback for unknown categories, just open modal
-      openAddModal(category)
-      pendingCategoryRef.current = null
-    }
+    setNoTicketModalOpen(true)
   }
 
-  // Handle ad click for time-up slots (earn money instead of prediction)
-  const handleAdClick = (category) => {
-    if (adCooldown > 0) {
-      if (window.Telegram?.WebApp?.showAlert) {
-        window.Telegram.WebApp.showAlert(
-          UI_TEXT.home.alerts.adCooldown.replace('{seconds}', adCooldown),
-        )
-      }
-      return
-    }
-
-    // Store category in ref for callback access
-    pendingCategoryRef.current = category
-
-    // Logic: check category ID and show appropriate ad
-    // db_2 (1), loto_2 (2) -> Monetag (for money)
-    // db_3 (3) -> Sonar (for money)
-    // loto_3 (4) -> Adsgram (for money)
-
-    if (category.id === 2) {
-      showMonetagForMoney(0)
-    } else if (category.id === 3) {
-      showSonarForMoney(0)
-    } else if (category.id === 1) {
-      showMonetagPopForMoney(0)
-    } else     if (category.id === 4) {
-      //showAdsgramForMoney()
-      const monetagSdkName = `show_${import.meta.env.VITE_MONETAG_ZONE_ID || '12404338'}`
-      if (typeof window[monetagSdkName] === 'function') {
-        const ymid = `${userId || 'guest-user'}_${Date.now()}`
-        window[monetagSdkName]({
-          ymid,
-          ...(userId ? { requestVar: userId.toString() } : {}),
-        }).then(() => {
-          alert(UI_TEXT.home.alerts.rewardReceived);
-        }).catch(() => {
-          alert(UI_TEXT.home.alerts.adError);
-        });
-      } else {
-        console.warn(`Monetag SDK function ${monetagSdkName} not found`)
-      }
-    } else {
-
-      // Fallback
-      pendingCategoryRef.current = null
-    }
+  // Handle ad click for time-up slots (watch Monetag ad to earn ticket + coins)
+  const handleAdClick = () => {
+    pendingCategoryRef.current = null
+    handleWatchMonetagAd()
   }
 
   const handleConfirmAdd = async () => {
     if (!inputNumber) return
+
+    if (ticketCount <= 0) {
+      setAddError(UI_TEXT.prediction.noTicketMessage)
+      return
+    }
 
     // Validate length
     if (inputNumber.length !== addModal.maxDigits) {
@@ -481,23 +305,40 @@ export const Prediction = () => {
       setIsSubmitting(true)
       setAddError('')
 
-      await lotteryApi.addPrediction(addModal.categoryKey, inputNumber, false)
+      const response = await lotteryApi.addPrediction(
+        addModal.categoryKey,
+        inputNumber,
+        false,
+      )
 
-      // Success
+      if (response && response.ok === false) {
+        setAddError(
+          response.message || response.error || UI_TEXT.prediction.noTicketMessage,
+        )
+        refetchUserInfo()
+        return
+      }
+
+      // Success: decrement ticket locally and sync with backend
+      setTicketCount((prev) => Math.max(0, prev - 1))
+      refetchUserInfo()
       setAddModal((prev) => ({ ...prev, isOpen: false }))
-      fetchPredictions() // Refresh list
-
+      fetchPredictions()
     } catch (err) {
-      // Handle 409 and 400
+      // Handle 409, 400, 403
       if (err.response) {
+        const apiMessage =
+          err.response.data?.message || err.response.data?.error
         if (err.response.status === 409) {
-          setAddError(UI_TEXT.prediction.alreadyPredicted)
-        } else if (err.response.status === 400) {
-          setAddError(
-            err.response.data?.error || UI_TEXT.prediction.limitReached,
-          )
+          setAddError(apiMessage || UI_TEXT.prediction.alreadyPredicted)
+        } else if (
+          err.response.status === 400 ||
+          err.response.status === 403
+        ) {
+          setAddError(apiMessage || UI_TEXT.prediction.limitReached)
+          refetchUserInfo()
         } else {
-          setAddError(UI_TEXT.common.error)
+          setAddError(apiMessage || UI_TEXT.common.error)
         }
       } else {
         setAddError(UI_TEXT.prediction.connectionError)
@@ -574,6 +415,48 @@ export const Prediction = () => {
             )}
           </div>
 
+          {/* Ticket Balance & Watch Ad Banner */}
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-white px-4 py-3 border border-slate-200 shadow-sm">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-lg bg-blue-50 text-primary">
+                <span className="material-symbols-outlined text-xl">
+                  confirmation_number
+                </span>
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-800">
+                  {UI_TEXT.prediction.ticketCount.replace(
+                    '{count}',
+                    ticketCount.toLocaleString(),
+                  )}
+                </p>
+                {isPollingUserInfo && (
+                  <p className="text-[10px] font-medium text-primary">
+                    {UI_TEXT.prediction.updatingTicket}
+                  </p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                pendingCategoryRef.current = null
+                handleWatchMonetagAd()
+              }}
+              disabled={adCooldown > 0 || isMonetagLoading || isPollingUserInfo}
+              className="flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              <span className="material-symbols-outlined text-sm">
+                play_circle
+              </span>
+              <span>
+                {adCooldown > 0
+                  ? `${adCooldown}s`
+                  : UI_TEXT.prediction.watchAdForTicket}
+              </span>
+            </button>
+          </div>
+
           {loading ? (
             <div className="flex justify-center py-10">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -582,7 +465,7 @@ export const Prediction = () => {
             <div className="text-center text-red-500 py-10">{error}</div>
           ) : (
             <>
-              {categories.map((category, index) => (
+              {categories.map((category) => (
                 <div key={category.id}>
                   <PredictionCategoryCard
                     title={getCategoryTitle(category.id)}
@@ -602,32 +485,12 @@ export const Prediction = () => {
                     onAdd={() => handleAdd(category)}
                     onDelete={handleDelete}
                     isTimeUp={isTimeUp}
-                    onAdClick={() => handleAdClick(category)}
+                    onAdClick={handleAdClick}
                     reward={getRewardValue(category.id)}
-                    adCooldown={adCooldown}
+                    adCooldown={isTimeUp ? adCooldown : 0}
                   />
-                  {/* Chèn Widget Ads sau card thứ 2 */}
-                  {index === 1 && (
-                    <div className="my-4 overflow-hidden rounded-xl bg-white shadow-sm border border-slate-100">
-                      <TadsWidget
-                        id={import.meta.env.VITE_TADS_WIDGET_ID_2 || '9226'}
-                        type="static"
-                        debug={false}
-                        onAdsNotFound={onAdsNotFound}
-                      />
-                    </div>
-                  )}
                 </div>
               ))}
-
-              <div className="mt-4 overflow-hidden rounded-xl bg-white shadow-sm border border-slate-100">
-                <TadsWidget
-                  id={import.meta.env.VITE_TADS_WIDGET_ID_3 || '9225'}
-                  type="static"
-                  debug={false}
-                  onAdsNotFound={onAdsNotFound}
-                />
-              </div>
             </>
           )}
 
@@ -685,11 +548,73 @@ export const Prediction = () => {
 
           <button
             onClick={handleConfirmAdd}
-            disabled={isSubmitting}
+            disabled={isSubmitting || ticketCount <= 0}
             className="w-full rounded-xl bg-primary py-3 text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
           >
             {isSubmitting ? UI_TEXT.common.loading : UI_TEXT.common.confirm}
           </button>
+
+          {ticketCount <= 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setAddModal((prev) => ({ ...prev, isOpen: false }))
+                handleWatchMonetagAd()
+              }}
+              disabled={adCooldown > 0 || isMonetagLoading}
+              className="w-full rounded-xl bg-amber-500 py-3 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
+            >
+              {adCooldown > 0
+                ? `${adCooldown}s`
+                : UI_TEXT.prediction.watchAdNow}
+            </button>
+          )}
+        </div>
+      </Modal>
+
+      {/* No Ticket Prompt Modal */}
+      <Modal
+        isOpen={noTicketModalOpen}
+        onClose={() => {
+          setNoTicketModalOpen(false)
+          pendingCategoryRef.current = null
+        }}
+        title={UI_TEXT.prediction.noTicketTitle}
+      >
+        <div className="flex flex-col gap-4 text-center">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-amber-50 text-amber-500">
+            <span className="material-symbols-outlined text-3xl">
+              confirmation_number
+            </span>
+          </div>
+          <p className="text-sm text-slate-600">
+            {UI_TEXT.prediction.noTicketMessage}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setNoTicketModalOpen(false)
+                pendingCategoryRef.current = null
+              }}
+              className="w-full rounded-xl bg-slate-100 py-3 text-sm font-bold text-slate-600 hover:bg-slate-200 transition-colors"
+            >
+              {UI_TEXT.common.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNoTicketModalOpen(false)
+                handleWatchMonetagAd()
+              }}
+              disabled={adCooldown > 0 || isMonetagLoading}
+              className="w-full rounded-xl bg-primary py-3 text-sm font-bold text-white hover:bg-blue-600 disabled:opacity-70 disabled:cursor-not-allowed transition-colors"
+            >
+              {adCooldown > 0
+                ? `${adCooldown}s`
+                : UI_TEXT.prediction.watchAdNow}
+            </button>
+          </div>
         </div>
       </Modal>
 
@@ -780,15 +705,14 @@ export const Prediction = () => {
       </Modal>
 
       {/* Ad Loading Overlay */}
-      {(isMonetagLoading ||
-        isMonetagMoneyLoading ||
-        isMonetagPopLoading ||
-        isMonetagPopMoneyLoading) && (
+      {(isMonetagLoading || isPollingUserInfo) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
           <div className="bg-white rounded-2xl p-6 flex flex-col items-center gap-4 shadow-xl animate-in fade-in zoom-in duration-200">
             <div className="animate-spin rounded-full h-10 w-10 border-4 border-primary border-t-transparent"></div>
             <p className="font-bold text-slate-700">
-              {UI_TEXT.home.alerts.adLoading}
+              {isPollingUserInfo
+                ? UI_TEXT.prediction.updatingTicket
+                : UI_TEXT.home.alerts.adLoading}
             </p>
           </div>
         </div>

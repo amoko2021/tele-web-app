@@ -166,7 +166,9 @@ export function useMonetag({
 
         // 3. Success - Reward User
         try {
-          await userApi.updateCoins(userId, rewardAmount)
+          if (rewardAmount > 0) {
+            await userApi.updateCoins(userId, rewardAmount)
+          }
 
           if (isPrediction) {
             if (window.Telegram?.WebApp?.showAlert) {

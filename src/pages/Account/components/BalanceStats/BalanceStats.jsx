@@ -1,19 +1,35 @@
 import { UI_TEXT } from '../../../../config/uiText'
 
-export const BalanceStats = ({ balance = 0, coins = 0 }) => {
+export const BalanceStats = ({ balance = 0, coins = 0, ticket = 0 }) => {
   return (
     <>
-      {/* Coin Balance (Rewards) */}
-      <div className="flex flex-col p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-            {UI_TEXT.account.balance.label}
-          </span>
+      <div className="grid grid-cols-2 gap-3">
+        {/* Coin Balance (Rewards) */}
+        <div className="flex flex-col p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+              {UI_TEXT.account.balance.label}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">
+              {coins.toLocaleString()}
+            </span>
+          </div>
         </div>
-        <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-black text-slate-900 dark:text-white">
-            {coins.toLocaleString()}
-          </span>
+
+        {/* Prediction Tickets */}
+        <div className="flex flex-col p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+              {UI_TEXT.account.balance.tickets}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-1">
+            <span className="text-2xl font-black text-primary">
+              {ticket.toLocaleString()}
+            </span>
+          </div>
         </div>
       </div>
 

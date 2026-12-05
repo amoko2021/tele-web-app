@@ -151,6 +151,14 @@ const VI_TEXT = {
     title_db_3: 'ĐB 3 SỐ',
     title_loto_3: 'LÔ TÔ 3 SỐ',
     noTicket: 'Bạn không đủ vé để thực hiện dự đoán này.',
+    noTicketTitle: 'Hết lượt dự đoán',
+    noTicketMessage:
+      'Bạn đã hết lượt dự đoán. Vui lòng xem quảng cáo để nhận thêm lượt!',
+    ticketCount: 'Lượt dự đoán: {count}',
+    watchAdForTicket: 'Xem quảng cáo (+1 lượt)',
+    watchAdNow: 'Xem quảng cáo ngay',
+    updatingTicket: 'Đang cập nhật lượt dự đoán...',
+    ticketEarned: 'Bạn đã nhận được +1 lượt dự đoán!',
     ticketError: 'Lỗi khi sử dụng vé. Vui lòng thử lại.',
     freeTab: 'Dự đoán miễn phí',
     ticketTab: 'Dự đoán bằng vé',
@@ -173,6 +181,7 @@ const VI_TEXT = {
     balance: {
       label: 'Số dư Xu',
       points: 'Vé',
+      tickets: 'Lượt dự đoán',
       unit: 'Coins',
       withdrawBalance: 'Số dư rút tiền',
     },
