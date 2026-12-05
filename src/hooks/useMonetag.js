@@ -34,9 +34,14 @@ export function useMonetag({
   const [isLoading, setIsLoading] = useState(false)
   const [adReady, setAdReady] = useState(false)
 
-  // Memoize the ad handler to avoid recreation on every render
+  // Memoize the ad handler to avoid recreation on every render.
+  // Reuse window[`show_${zoneId}`] when already loaded by index.html to avoid duplicate SDK scripts.
   const adHandler = useMemo(() => {
     if (!zoneId) return null
+    const globalHandlerName = `show_${zoneId}`
+    if (typeof window !== 'undefined' && typeof window[globalHandlerName] === 'function') {
+      return (options) => window[globalHandlerName](options)
+    }
     return createAdHandler(zoneId)
   }, [zoneId])
 
@@ -128,26 +133,7 @@ export function useMonetag({
       }
 
       try {
-        // 1. Preload/Check availability (only if not already ready)
-        if (!adReady) {
-          try {
-            // Reduced timeout to 4s
-            await withTimeout(
-              adHandler({
-                type: 'preload',
-                ymid,
-                ...(userId ? { requestVar: userId.toString() } : {}),
-              }),
-              4000
-            )
-            setAdReady(true)
-          } catch (preloadError) {
-            await executeFallback(preloadError)
-            return false
-          }
-        }
-
-          // 2. Show Ad
+        // Show Ad directly (do not gate/abort on preload, as preload can fail or timeout even when ads are available)
         try {
           setIsLoading(false) // Stop loading before showing ad
           await withTimeout(
@@ -155,7 +141,8 @@ export function useMonetag({
               ymid,
               ...(userId ? { requestVar: userId.toString() } : {}),
               ...(type ? { type } : {}),
-            })
+            }),
+            60000
           )
           // Reset ready state after showing
           setAdReady(false)
@@ -197,7 +184,7 @@ export function useMonetag({
         setIsLoading(false)
       }
     },
-    [userId, onReward, adHandler, onError, adReady, isPrediction, type]
+    [userId, onReward, adHandler, onError, isPrediction, type]
   )
 
   const handleWatchAds = useCallback(
